@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"runtime/debug"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -86,11 +87,18 @@ func WithRecovery(log *slog.Logger) func(http.Handler) http.Handler {
 	}
 }
 
-// WithCORS sets CORS headers from config.
+// WithCORS allows the request Origin when it is listed in config.
+// allowedOrigins is a comma-separated list, for example
+// http://localhost:3000,https://addyatra-frontend.vercel.app
 func WithCORS(allowedOrigins string) func(http.Handler) http.Handler {
+	allowed := parseOrigins(allowedOrigins)
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Access-Control-Allow-Origin", allowedOrigins)
+			origin := strings.TrimSpace(r.Header.Get("Origin"))
+			if origin != "" && allowed[origin] {
+				w.Header().Set("Access-Control-Allow-Origin", origin)
+				w.Header().Add("Vary", "Origin")
+			}
 			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Request-ID")
 			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 			if r.Method == http.MethodOptions {
@@ -100,6 +108,17 @@ func WithCORS(allowedOrigins string) func(http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+func parseOrigins(raw string) map[string]bool {
+	allowed := map[string]bool{}
+	for _, part := range strings.Split(raw, ",") {
+		origin := strings.TrimSpace(part)
+		if origin != "" {
+			allowed[origin] = true
+		}
+	}
+	return allowed
 }
 
 type statusWriter struct {

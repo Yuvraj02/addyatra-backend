@@ -30,7 +30,7 @@ func Load() (Config, error) {
 		AppEnv:             getEnv("APP_ENV", "development"),
 		Service:            getEnv("SERVICE_NAME", "addyatra-backend"),
 		LogLevel:           getEnv("LOG_LEVEL", "info"),
-		CORSAllowedOrigins: getEnv("CORS_ALLOWED_ORIGINS", "http://localhost:3000"),
+		CORSAllowedOrigins: getEnv("CORS_ALLOWED_ORIGINS", "http://localhost:3000,https://addyatra-frontend.vercel.app"),
 		JWTSecret:          os.Getenv("JWT_SECRET"),
 		Postgres: db.Config{
 			URL:      os.Getenv("DATABASE_URL"),
