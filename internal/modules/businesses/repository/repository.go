@@ -17,9 +17,22 @@ func (r *Repository) Create(ctx context.Context, business *model.Business) error
 
 func (r *Repository) List(ctx context.Context, limit int) ([]model.Business, error) {
 	if limit <= 0 {
-		limit = 50
+		limit = 200
 	}
 	var items []model.Business
 	err := r.db.WithContext(ctx).Order("created_at DESC").Limit(limit).Find(&items).Error
+	return items, err
+}
+
+func (r *Repository) ListByOwner(ctx context.Context, ownerUserID string, limit int) ([]model.Business, error) {
+	if limit <= 0 {
+		limit = 200
+	}
+	var items []model.Business
+	err := r.db.WithContext(ctx).
+		Where("owner_user_id = ?", ownerUserID).
+		Order("created_at DESC").
+		Limit(limit).
+		Find(&items).Error
 	return items, err
 }

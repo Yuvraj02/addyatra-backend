@@ -24,8 +24,12 @@ func (s *seeder) seedCredentials(ctx context.Context) error {
 			ID: credID, UserID: userID, PasswordHash: hash,
 			CreatedAt: now, UpdatedAt: now,
 		}
-		if err := s.upsert(ctx, "auth.credentials", credID, func() error {
+		if err := s.saveByID(ctx, "auth.credentials", credID, func() error {
 			return s.db.WithContext(ctx).Create(cred).Error
+		}, func() error {
+			return s.db.WithContext(ctx).Model(cred).Where("id = ?", credID).
+				Select("user_id", "password_hash", "updated_at").
+				Updates(cred).Error
 		}); err != nil {
 			return err
 		}

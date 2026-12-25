@@ -17,7 +17,7 @@ func (r *Repository) Create(ctx context.Context, booking *model.Booking) error {
 
 func (r *Repository) List(ctx context.Context, limit int) ([]model.Booking, error) {
 	if limit <= 0 {
-		limit = 50
+		limit = 500
 	}
 	var items []model.Booking
 	err := r.db.WithContext(ctx).Order("created_at DESC").Limit(limit).Find(&items).Error

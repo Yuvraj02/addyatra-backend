@@ -35,8 +35,12 @@ func (s *seeder) seedBusinesses(ctx context.Context) error {
 			Phone: b.Phone, Category: b.Category, Status: "active", IsDemo: true,
 			CreatedAt: now, UpdatedAt: now,
 		}
-		if err := s.upsert(ctx, "businesses.businesses", id, func() error {
+		if err := s.saveDemo(ctx, "businesses.businesses", id, func() error {
 			return s.db.WithContext(ctx).Create(row).Error
+		}, func() error {
+			return s.db.WithContext(ctx).Model(row).Where("id = ? AND is_demo = ?", id, true).
+				Select("owner_user_id", "name", "phone", "category", "status", "is_demo", "updated_at").
+				Updates(row).Error
 		}); err != nil {
 			return err
 		}

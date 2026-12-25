@@ -17,10 +17,12 @@ type demoPerson struct {
 
 func demoPeople() []demoPerson {
 	people := []demoPerson{
-		{Key: "owner-1", Name: "Aarav Sharma", Email: "owner@demo.addyatra.in", Phone: "+919800000001", Role: usermodel.RoleOwner},
-		{Key: "driver-1", Name: "Ramesh Yadav", Email: "driver1@demo.addyatra.in", Phone: "+919800000101", Role: usermodel.RoleDriver},
-		{Key: "driver-2", Name: "Suresh Verma", Email: "driver2@demo.addyatra.in", Phone: "+919800000102", Role: usermodel.RoleDriver},
-		{Key: "driver-3", Name: "Imran Khan", Email: "driver3@demo.addyatra.in", Phone: "+919800000103", Role: usermodel.RoleDriver},
+		{Key: "owner-1", Name: "Abhay Gangwal", Email: "owner@demo.addyatra.in", Phone: "+919800000001", Role: usermodel.RoleOwner},
+	}
+	for _, d := range demoDrivers() {
+		people = append(people, demoPerson{
+			Key: d.UserKey, Name: d.Name, Email: d.Email, Phone: d.Phone, Role: usermodel.RoleDriver,
+		})
 	}
 	customers := []struct{ Key, Name, Email, Phone string }{
 		{"cust-01", "Neha Gupta", "neha.gupta@demo.addyatra.in", "+919811000001"},
@@ -50,8 +52,12 @@ func (s *seeder) seedUsers(ctx context.Context) error {
 			ID: id, Email: p.Email, FullName: p.Name, Phone: p.Phone,
 			Role: p.Role, Status: "active", IsDemo: true, CreatedAt: now, UpdatedAt: now,
 		}
-		if err := s.upsert(ctx, "users.users", id, func() error {
+		if err := s.saveDemo(ctx, "users.users", id, func() error {
 			return s.db.WithContext(ctx).Create(user).Error
+		}, func() error {
+			return s.db.WithContext(ctx).Model(user).Where("id = ? AND is_demo = ?", id, true).
+				Select("email", "full_name", "phone", "role", "status", "is_demo", "updated_at").
+				Updates(user).Error
 		}); err != nil {
 			return err
 		}

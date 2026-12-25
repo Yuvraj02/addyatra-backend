@@ -51,7 +51,7 @@ func (r *Repository) GetByEmail(ctx context.Context, email string) (*model.User,
 
 func (r *Repository) List(ctx context.Context, limit, offset int) ([]model.User, error) {
 	if limit <= 0 {
-		limit = 50
+		limit = 200
 	}
 	var users []model.User
 	err := r.db.WithContext(ctx).Order("created_at DESC").Limit(limit).Offset(offset).Find(&users).Error

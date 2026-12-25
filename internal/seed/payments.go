@@ -10,7 +10,7 @@ import (
 )
 
 func (s *seeder) seedPayments(ctx context.Context) error {
-	now := time.Date(time.Now().UTC().Year(), time.Now().UTC().Month(), time.Now().UTC().Day(), 12, 0, 0, 0, time.UTC)
+	now := seedNow()
 	specs := bookingSpecs(now)
 
 	for i, spec := range specs {
@@ -25,7 +25,8 @@ func (s *seeder) seedPayments(ctx context.Context) error {
 
 		status := paymentmodel.StatusSucceeded
 		var refunded int64
-		paidAt := specsStart(now, spec).Add(2 * time.Hour)
+		start := now.AddDate(0, 0, spec.OffsetDays)
+		paidAt := start.Add(2 * time.Hour)
 
 		switch spec.Status {
 		case bookingmodel.StatusPending:
@@ -35,12 +36,8 @@ func (s *seeder) seedPayments(ctx context.Context) error {
 			status = paymentmodel.StatusFailed
 			paidAt = time.Time{}
 		case bookingmodel.StatusCancelled:
-			if i%2 == 0 {
-				status = paymentmodel.StatusRefunded
-				refunded = price
-			} else {
-				status = paymentmodel.StatusSucceeded // retained fee demo: full succeeded
-			}
+			status = paymentmodel.StatusRefunded
+			refunded = price
 		}
 
 		var paidAtPtr *time.Time
@@ -49,21 +46,29 @@ func (s *seeder) seedPayments(ctx context.Context) error {
 			paidAtPtr = &t
 		}
 
+		createdAt := start.Add(-24 * time.Hour)
+		if createdAt.After(now) {
+			createdAt = now.Add(-12 * time.Hour)
+		}
+		paidAtForRow := paidAtPtr
+		if paidAtForRow != nil && paidAtForRow.After(now) {
+			t := createdAt.Add(2 * time.Hour)
+			paidAtForRow = &t
+		}
 		row := &paymentmodel.Payment{
 			ID: payID, BookingID: bookingID, Amount: price, RefundedCents: refunded,
-			Currency: "INR", Status: status, PaidAt: paidAtPtr, IsDemo: true,
-			CreatedAt: specsStart(now, spec).Add(-24 * time.Hour),
-			UpdatedAt: specsStart(now, spec),
+			Currency: "INR", Status: status, PaidAt: paidAtForRow, IsDemo: true,
+			CreatedAt: createdAt, UpdatedAt: now,
 		}
-		if err := s.upsert(ctx, "payments.payments", payID, func() error {
+		if err := s.saveDemo(ctx, "payments.payments", payID, func() error {
 			return s.db.WithContext(ctx).Create(row).Error
+		}, func() error {
+			return s.db.WithContext(ctx).Model(row).Where("id = ? AND is_demo = ?", payID, true).
+				Select("booking_id", "amount_cents", "refunded_cents", "currency", "status", "paid_at", "is_demo", "created_at", "updated_at").
+				Updates(row).Error
 		}); err != nil {
 			return err
 		}
 	}
 	return nil
-}
-
-func specsStart(now time.Time, spec bookingSpec) time.Time {
-	return now.AddDate(0, 0, spec.OffsetDays)
 }

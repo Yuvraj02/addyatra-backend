@@ -15,111 +15,132 @@ const (
 
 type bookingSpec struct {
 	OffsetDays int
-	Duration   int // days
+	Duration   int
 	Status     string
 	Plan       string
 	BizIdx     int
-	VehIdx     int
-	RouteIdx   int
+	VehicleKey string
+}
+
+func planDuration(plan string) int {
+	if plan == bookingmodel.PlanMonthly {
+		return 30
+	}
+	return 7
 }
 
 func bookingSpecs(now time.Time) []bookingSpec {
-	// Deterministic ~95 bookings across windows.
-	var specs []bookingSpec
-	statuses := []string{
-		bookingmodel.StatusCompleted, bookingmodel.StatusCompleted, bookingmodel.StatusCompleted,
-		bookingmodel.StatusActive, bookingmodel.StatusConfirmed, bookingmodel.StatusPending,
-		bookingmodel.StatusCancelled, bookingmodel.StatusRejected, bookingmodel.StatusCompleted,
-	}
-	plans := []string{bookingmodel.PlanWeekly, bookingmodel.PlanMonthly}
+	vehicles := demoVehicles()
+	active := activeDemoVehicles()
 	biz := demoBusinesses()
-	routes := demoRoutes()
-	vehicles := []string{"veh-1", "veh-2", "veh-3", "veh-4", "veh-5", "veh-6"}
+	plans := []string{bookingmodel.PlanWeekly, bookingmodel.PlanMonthly}
+	var specs []bookingSpec
 
-	// Historical spread: last 12 months
-	for month := 1; month <= 12; month++ {
-		for n := 0; n < 5; n++ {
-			i := len(specs)
-			offset := -(month*30 + (n * 3))
-			status := statuses[i%len(statuses)]
-			plan := plans[i%2]
-			dur := 7
-			if plan == bookingmodel.PlanMonthly {
-				dur = 30
-			}
-			// Force logical consistency for active/upcoming relative to "now" later.
-			specs = append(specs, bookingSpec{
-				OffsetDays: offset, Duration: dur, Status: status, Plan: plan,
-				BizIdx: i % len(biz), VehIdx: i % len(vehicles), RouteIdx: i % len(routes),
-			})
-		}
-	}
-	// Dense recent window: last 14 days + upcoming
-	for n := 0; n < 20; n++ {
-		i := len(specs)
-		offset := -14 + n // -14..5
+	for i := 0; i < 52; i++ {
 		plan := plans[i%2]
-		dur := 7
-		if plan == bookingmodel.PlanMonthly {
-			dur = 30
-		}
+		dur := planDuration(plan)
 		status := bookingmodel.StatusCompleted
-		start := now.AddDate(0, 0, offset)
-		end := start.AddDate(0, 0, dur)
 		switch {
-		case end.Before(now) && start.Before(now):
-			status = bookingmodel.StatusCompleted
-		case !start.After(now) && !end.Before(now):
-			status = bookingmodel.StatusActive
-		case start.After(now):
-			status = bookingmodel.StatusConfirmed
-		}
-		if n%7 == 0 {
-			status = bookingmodel.StatusPending
-		}
-		if n%11 == 0 {
+		case i%11 == 0:
 			status = bookingmodel.StatusCancelled
+		case i%13 == 0:
+			status = bookingmodel.StatusRejected
 		}
 		specs = append(specs, bookingSpec{
-			OffsetDays: offset, Duration: dur, Status: status, Plan: plan,
-			BizIdx: i % len(biz), VehIdx: i % len(vehicles), RouteIdx: i % len(routes),
+			OffsetDays: -(dur + 3 + i*2),
+			Duration:   dur,
+			Status:     status,
+			Plan:       plan,
+			BizIdx:     i % len(biz),
+			VehicleKey: vehicles[i%len(vehicles)].Key,
 		})
 	}
-	_ = vehicles
+	for i := 0; i < 8; i++ {
+		veh := vehicles[i%len(vehicles)]
+		specs = append(specs, bookingSpec{
+			OffsetDays: -(10 + i),
+			Duration:   7,
+			Status:     bookingmodel.StatusCompleted,
+			Plan:       bookingmodel.PlanWeekly,
+			BizIdx:     (i + 2) % len(biz),
+			VehicleKey: veh.Key,
+		})
+	}
+
+	for i, veh := range active {
+		plan := plans[i%2]
+		specs = append(specs, bookingSpec{
+			OffsetDays: -2, Duration: 7, Status: bookingmodel.StatusActive, Plan: plan,
+			BizIdx: i % len(biz), VehicleKey: veh.Key,
+		})
+	}
+	for i, veh := range active {
+		plan := plans[(i+1)%2]
+		specs = append(specs, bookingSpec{
+			OffsetDays: 8, Duration: 7, Status: bookingmodel.StatusConfirmed, Plan: plan,
+			BizIdx: (i + 3) % len(biz), VehicleKey: veh.Key,
+		})
+	}
+	for i, veh := range active {
+		specs = append(specs, bookingSpec{
+			OffsetDays: 16, Duration: 7, Status: bookingmodel.StatusPending, Plan: bookingmodel.PlanWeekly,
+			BizIdx: (i + 6) % len(biz), VehicleKey: veh.Key,
+		})
+	}
+	for i := 0; i < 5; i++ {
+		veh := vehicles[i%len(vehicles)]
+		specs = append(specs, bookingSpec{
+			OffsetDays: -(20 + i*4), Duration: 7, Status: bookingmodel.StatusCancelled, Plan: bookingmodel.PlanWeekly,
+			BizIdx: (i + 1) % len(biz), VehicleKey: veh.Key,
+		})
+	}
 	return specs
 }
 
+func seedNow() time.Time {
+	now := time.Now().UTC()
+	return time.Date(now.Year(), now.Month(), now.Day(), 12, 0, 0, 0, time.UTC)
+}
+
 func (s *seeder) seedBookings(ctx context.Context) error {
-	now := time.Date(time.Now().UTC().Year(), time.Now().UTC().Month(), time.Now().UTC().Day(), 12, 0, 0, 0, time.UTC)
+	now := seedNow()
 	biz := demoBusinesses()
-	routes := demoRoutes()
-	vehicles := []string{"veh-1", "veh-2", "veh-3", "veh-4", "veh-5", "veh-6"}
 	specs := bookingSpecs(now)
 
 	for i, spec := range specs {
+		veh, ok := demoVehicleByKey(spec.VehicleKey)
+		if !ok {
+			return fmt.Errorf("unknown demo vehicle %s", spec.VehicleKey)
+		}
 		key := fmt.Sprintf("booking-%03d", i+1)
 		id := demoID("booking:" + key)
 		b := biz[spec.BizIdx]
-		route := routes[spec.RouteIdx]
-		vehKey := vehicles[spec.VehIdx]
-		vehID := demoID("vehicle:" + vehKey)
+		vehID := demoID("vehicle:" + veh.Key)
 		start := now.AddDate(0, 0, spec.OffsetDays)
 		end := start.AddDate(0, 0, spec.Duration)
 		price := priceWeeklyPaise
 		if spec.Plan == bookingmodel.PlanMonthly {
 			price = priceMonthlyPaise
 		}
-		adID := demoID(fmt.Sprintf("ad:ad-%s-1", b.Key))
+		createdAt := start.Add(-48 * time.Hour)
+		if createdAt.After(now) {
+			createdAt = now.Add(-24 * time.Hour)
+		}
 		row := &bookingmodel.Booking{
-			ID: id, BusinessID: demoID("business:" + b.Key), AdvertisementID: adID,
-			RouteID: demoID("route:" + route.Key), VehicleID: &vehID,
+			ID: id, BusinessID: demoID("business:" + b.Key),
+			AdvertisementID: demoID("ad:" + approvedAdKey(b.Key)),
+			RouteID:         demoID("route:" + veh.RouteKey), VehicleID: &vehID,
 			CustomerUserID: demoID("user:" + b.OwnerKey),
 			Status:         spec.Status, PlanType: spec.Plan, PriceCents: price, Currency: "INR",
 			StartsAt: start, EndsAt: end, IsDemo: true,
-			CreatedAt: start.Add(-48 * time.Hour), UpdatedAt: start,
+			CreatedAt: createdAt, UpdatedAt: now,
 		}
-		if err := s.upsert(ctx, "bookings.bookings", id, func() error {
+		if err := s.saveDemo(ctx, "bookings.bookings", id, func() error {
 			return s.db.WithContext(ctx).Create(row).Error
+		}, func() error {
+			return s.db.WithContext(ctx).Model(row).Where("id = ? AND is_demo = ?", id, true).
+				Select("business_id", "advertisement_id", "route_id", "vehicle_id", "customer_user_id", "status", "plan_type", "price_cents", "currency", "starts_at", "ends_at", "is_demo", "created_at", "updated_at").
+				Updates(row).Error
 		}); err != nil {
 			return err
 		}

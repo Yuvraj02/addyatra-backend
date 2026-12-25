@@ -170,7 +170,7 @@ func (r *Repository) ListFiltered(ctx context.Context, f ListFilter) ([]model.Bo
 	}
 	limit := f.Limit
 	if limit <= 0 {
-		limit = 100
+		limit = 500
 	}
 	var items []model.Booking
 	err := q.Order("created_at DESC").Limit(limit).Find(&items).Error

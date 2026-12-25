@@ -60,7 +60,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	log.Info("seed complete", "created", result.Created, "skipped", result.Skipped)
-	fmt.Printf("created=%v\nskipped=%v\n", result.Created, result.Skipped)
+	log.Info("seed complete", "created", result.Created, "updated", result.Updated, "skipped", result.Skipped)
+	fmt.Printf("created=%v\nupdated=%v\nskipped=%v\n", result.Created, result.Updated, result.Skipped)
 	return nil
 }

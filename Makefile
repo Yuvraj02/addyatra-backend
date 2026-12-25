@@ -17,7 +17,7 @@ export PATH := $(dir $(GO)):$(PATH)
 
 .PHONY: build test lint tidy run \
 	db-setup migrate migrate-status migrate-hash migrate-validate \
-	bootstrap-owner seed docker-build
+	bootstrap-owner seed docker-build check-lines
 
 build:
 	mkdir -p bin
@@ -29,6 +29,7 @@ test:
 lint:
 	gofmt -l .
 	go vet ./...
+	python3 ./scripts/check_line_count.py
 
 tidy:
 	go mod tidy
@@ -60,6 +61,9 @@ bootstrap-owner:
 
 seed:
 	./scripts/seed.sh
+
+check-lines:
+	python3 ./scripts/check_line_count.py
 
 docker-build:
 	docker build -t $(DOCKER_IMAGE) .

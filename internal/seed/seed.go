@@ -8,16 +8,18 @@ import (
 	"gorm.io/gorm"
 )
 
-// Result summarizes idempotent seed inserts.
+// Result summarizes idempotent seed writes.
 type Result struct {
 	Created map[string]int `json:"created"`
+	Updated map[string]int `json:"updated"`
 	Skipped map[string]int `json:"skipped"`
 }
 
-// Run inserts deterministic DEMO records in dependency order.
+// Run inserts or repairs deterministic DEMO records in dependency order.
 func Run(ctx context.Context, db *gorm.DB, log *slog.Logger) (*Result, error) {
 	res := &Result{
 		Created: map[string]int{},
+		Updated: map[string]int{},
 		Skipped: map[string]int{},
 	}
 	s := &seeder{db: db, log: log, res: res}
@@ -52,18 +54,49 @@ type seeder struct {
 	res *Result
 }
 
-func (s *seeder) upsert(ctx context.Context, table string, id string, create func() error) error {
+func (s *seeder) saveDemo(ctx context.Context, table, id string, create, update func() error) error {
 	var count int64
 	if err := s.db.WithContext(ctx).Table(table).Where("id = ?", id).Count(&count).Error; err != nil {
 		return err
 	}
-	if count > 0 {
+	if count == 0 {
+		if err := create(); err != nil {
+			return err
+		}
+		s.res.Created[table]++
+		return nil
+	}
+
+	var isDemo bool
+	if err := s.db.WithContext(ctx).Table(table).Select("is_demo").Where("id = ?", id).Scan(&isDemo).Error; err != nil {
+		return err
+	}
+	if !isDemo {
 		s.res.Skipped[table]++
 		return nil
 	}
-	if err := create(); err != nil {
+	if err := update(); err != nil {
 		return err
 	}
-	s.res.Created[table]++
+	s.res.Updated[table]++
+	return nil
+}
+
+func (s *seeder) saveByID(ctx context.Context, table, id string, create, update func() error) error {
+	var count int64
+	if err := s.db.WithContext(ctx).Table(table).Where("id = ?", id).Count(&count).Error; err != nil {
+		return err
+	}
+	if count == 0 {
+		if err := create(); err != nil {
+			return err
+		}
+		s.res.Created[table]++
+		return nil
+	}
+	if err := update(); err != nil {
+		return err
+	}
+	s.res.Updated[table]++
 	return nil
 }

@@ -21,7 +21,7 @@ Shared password for all seeded demo users: `Demo@12345`
 | --- | --- |
 | OWNER (seeded) | `owner@demo.addyatra.in` |
 | OWNER (bootstrap) | value of `BOOTSTRAP_OWNER_EMAIL` |
-| DRIVER | `driver1@demo.addyatra.in` … `driver3@demo.addyatra.in` |
+| DRIVER | `driver1@demo.addyatra.in` … `driver7@demo.addyatra.in` |
 | CUSTOMER | `neha.gupta@demo.addyatra.in` … `manish.tiwari@demo.addyatra.in` |
 
 Bootstrap owner password comes from `BOOTSTRAP_OWNER_PASSWORD` (never logged).

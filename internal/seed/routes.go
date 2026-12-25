@@ -25,6 +25,15 @@ func demoRoutes() []demoRoute {
 	}
 }
 
+func demoRouteByKey(key string) (demoRoute, bool) {
+	for _, r := range demoRoutes() {
+		if r.Key == key {
+			return r, true
+		}
+	}
+	return demoRoute{}, false
+}
+
 func (s *seeder) seedRoutes(ctx context.Context) error {
 	now := time.Now().UTC()
 	for _, r := range demoRoutes() {
@@ -35,8 +44,12 @@ func (s *seeder) seedRoutes(ctx context.Context) error {
 			EstimatedDurationMinutes: r.Minutes, DistanceKM: r.KM,
 			Status: "active", IsDemo: true, CreatedAt: now, UpdatedAt: now,
 		}
-		if err := s.upsert(ctx, "routes.routes", id, func() error {
+		if err := s.saveDemo(ctx, "routes.routes", id, func() error {
 			return s.db.WithContext(ctx).Create(row).Error
+		}, func() error {
+			return s.db.WithContext(ctx).Model(row).Where("id = ? AND is_demo = ?", id, true).
+				Select("name", "description", "start_location", "end_location", "estimated_duration_minutes", "distance_km", "status", "is_demo", "updated_at").
+				Updates(row).Error
 		}); err != nil {
 			return err
 		}

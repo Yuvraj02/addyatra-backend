@@ -4,9 +4,10 @@ import (
 	"net/http"
 	"time"
 
+	bookingmodel "github.com/addyatra/backend/internal/modules/bookings/model"
 	"github.com/addyatra/backend/internal/modules/bookings/repository"
 	"github.com/addyatra/backend/internal/modules/bookings/service"
-	"github.com/addyatra/backend/internal/modules/users/model"
+	usermodel "github.com/addyatra/backend/internal/modules/users/model"
 	"github.com/addyatra/backend/internal/transport/http/middleware"
 	"github.com/addyatra/backend/internal/transport/http/response"
 	"github.com/addyatra/backend/pkg/errorsx"
@@ -29,9 +30,9 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		BusinessID: q.Get("business_id"),
 		VehicleID:  q.Get("vehicle_id"),
 		RouteID:    q.Get("route_id"),
-		Limit:      100,
+		Limit:      500,
 	}
-	if principal.Role == model.RoleCustomer {
+	if principal.Role == usermodel.RoleCustomer {
 		filter.CustomerUserID = principal.UserID
 	}
 	if from := q.Get("from"); from != "" {
@@ -50,6 +51,9 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		response.Error(w, err)
 		return
+	}
+	if items == nil {
+		items = []bookingmodel.Booking{}
 	}
 	response.JSON(w, http.StatusOK, map[string]any{"items": items})
 }
